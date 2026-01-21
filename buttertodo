@@ -152,7 +152,7 @@ undo() {
 rofi_menu() {
     local theme_arg=""
     [[ -f "$ROFI_THEME" ]] && theme_arg="-theme $ROFI_THEME"
-    rofi -dmenu -p "todo" -i -markup-rows $theme_arg "$@"
+    rofi -dmenu -p "buttertodo" -i -markup-rows $theme_arg "$@"
 }
 
 rofi_ui() {
