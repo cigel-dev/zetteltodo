@@ -1,0 +1,295 @@
+#!/bin/bash
+# buttertodo - minimal rofi todo manager with markdown format
+# File is plain markdown with checkboxes for mobile editing
+
+TODO_FILE="${BUTTERTODO_FILE:-$HOME/.local/share/buttertodo/todos.md}"
+ROFI_THEME="${BUTTERTODO_THEME:-$HOME/.config/buttertodo/theme.rasi}"
+BACKUP_FILE="${TODO_FILE}.bak"
+
+# Ensure files exist
+init() {
+    mkdir -p "$(dirname "$TODO_FILE")"
+    touch "$TODO_FILE"
+}
+
+# Cleanup on exit
+cleanup() {
+    rm -f /tmp/buttertodo_$$_*
+}
+trap cleanup EXIT
+
+# ============================================================================
+# Core operations
+# ============================================================================
+
+add() {
+    [[ -z "$1" ]] && { echo "Usage: buttertodo add <task>"; return 1; }
+    cp "$TODO_FILE" "$BACKUP_FILE"
+    local ts=$(date '+%Y-%m-%d')
+    echo "- [ ] $* *(added: $ts)*" >> "$TODO_FILE"
+    echo "Added: $* *(added: $ts)*"
+}
+
+list() {
+    if [[ ! -s "$TODO_FILE" ]]; then
+        echo "No todos"
+        return
+    fi
+    cat "$TODO_FILE"
+}
+
+# Complete by line number - strikethrough and move to bottom
+done_task() {
+    local num="$1"
+    [[ -z "$num" ]] && { echo "Usage: buttertodo done <number>"; return 1; }
+
+    local total
+    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+
+    if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
+        echo "Invalid task number (1-$total)"
+        return 1
+    fi
+
+    cp "$TODO_FILE" "$BACKUP_FILE"
+
+    # Find the nth uncompleted task, remove it, then append as done with strikethrough
+    local task=""
+    awk -v n="$num" '
+        /^- \[ \]/ {
+            count++
+            if (count == n) {
+                # Extract task text and save for later
+                task = $0
+                sub(/^- \[ \] /, "", task)
+                print task > "/tmp/buttertodo_task"
+                next
+            }
+        }
+        { print }
+    ' "$TODO_FILE" > /tmp/buttertodo_$$_done
+
+    task=$(cat /tmp/buttertodo_task 2>/dev/null)
+    rm -f /tmp/buttertodo_task
+
+    local done_ts=$(date '+%Y-%m-%d')
+
+    # Extract task text and added timestamp, add done timestamp
+    local task_text="${task%% \*(added:*}"
+    local added_ts=""
+    if [[ "$task" =~ \*\(added:\ ([0-9-]+)\)\* ]]; then
+        added_ts="${BASH_REMATCH[1]}"
+        echo "- [x] ~~${task_text}~~ *(added: $added_ts, done: $done_ts)*" >> /tmp/buttertodo_$$_done
+    else
+        # No added timestamp (legacy task)
+        echo "- [x] ~~${task}~~ *(done: $done_ts)*" >> /tmp/buttertodo_$$_done
+    fi
+    mv /tmp/buttertodo_$$_done "$TODO_FILE"
+
+    echo "Completed: $task_text"
+}
+
+# Delete by line number
+delete() {
+    local num="$1"
+    [[ -z "$num" ]] && { echo "Usage: buttertodo delete <number>"; return 1; }
+
+    local total
+    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+
+    if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
+        echo "Invalid task number (1-$total)"
+        return 1
+    fi
+
+    cp "$TODO_FILE" "$BACKUP_FILE"
+
+    awk -v n="$num" '
+        /^- \[ \]/ {
+            count++
+            if (count == n) next
+        }
+        { print }
+    ' "$TODO_FILE" > /tmp/buttertodo_$$_del
+    mv /tmp/buttertodo_$$_del "$TODO_FILE"
+
+    echo "Deleted task $num"
+}
+
+# Clear completed tasks
+clear_done() {
+    local count
+    count=$(grep -c '^\- \[x\]' "$TODO_FILE" 2>/dev/null) || count=0
+
+    if [[ "$count" -eq 0 ]]; then
+        echo "No completed tasks to clear"
+        return
+    fi
+
+    cp "$TODO_FILE" "$BACKUP_FILE"
+
+    # Remove completed from file
+    grep -v '^\- \[x\]' "$TODO_FILE" > /tmp/buttertodo_$$_clear || true
+    mv /tmp/buttertodo_$$_clear "$TODO_FILE"
+
+    echo "Cleared $count completed task(s)"
+}
+
+# Undo last operation
+undo() {
+    if [[ ! -f "$BACKUP_FILE" ]]; then
+        echo "Nothing to undo"
+        return 1
+    fi
+    mv "$BACKUP_FILE" "$TODO_FILE"
+    echo "Undone"
+}
+
+# ============================================================================
+# Rofi UI
+# ============================================================================
+
+rofi_menu() {
+    local theme_arg=""
+    [[ -f "$ROFI_THEME" ]] && theme_arg="-theme $ROFI_THEME"
+    rofi -dmenu -p "todo" -i -markup-rows $theme_arg "$@"
+}
+
+rofi_ui() {
+    if ! command -v rofi &>/dev/null; then
+        echo "rofi not found"
+        return 1
+    fi
+
+    while true; do
+        # Build menu
+        local menu=""
+        local active_tasks=()
+        local num=0
+
+        # Read active tasks
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^-\ \[\ \] ]]; then
+                ((num++))
+                local task="${line#- \[ \] }"
+                active_tasks+=("$task")
+                menu+="$num. $task"$'\n'
+            fi
+        done < "$TODO_FILE"
+
+        # Count completed
+        local done_count
+        done_count=$(grep -c '^\- \[x\]' "$TODO_FILE" 2>/dev/null) || done_count=0
+
+        # Show completed tasks (strikethrough via Pango)
+        if [[ "$done_count" -gt 0 ]]; then
+            menu+="---"$'\n'
+            while IFS= read -r line; do
+                if [[ "$line" =~ ^-\ \[x\] ]]; then
+                    # Extract task text (remove checkbox and ~~)
+                    local done_task="${line#- \[x\] }"
+                    done_task="${done_task//\~\~/}"
+                    menu+="<s>$done_task</s>"$'\n'
+                fi
+            done < "$TODO_FILE"
+        fi
+
+        # Add actions
+        menu+="---"$'\n'
+        menu+="+ Add task"$'\n'
+        [[ "$done_count" -gt 0 ]] && menu+="~ Clear done ($done_count)"$'\n'
+        menu+="? Undo last"
+
+        # Show menu
+        local choice
+        choice=$(echo -e "$menu" | rofi_menu -mesg "Enter: done | Alt+d: delete | Alt+a: add" -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a")
+        local code=$?
+
+        # Esc pressed
+        [[ $code -eq 1 ]] && break
+
+        # Alt+a for add (exit code 11)
+        if [[ $code -eq 11 ]]; then
+            local new
+            new=$(echo "" | rofi_menu -p "new")
+            [[ -n "$new" ]] && add "$new" && notify "Added" "$new"
+            continue
+        fi
+
+        case "$choice" in
+            "---"|"<s>"*) continue ;;  # skip separators and completed tasks
+            "+ Add task")
+                local new
+                new=$(echo "" | rofi_menu -p "new")
+                [[ -n "$new" ]] && add "$new" && notify "Added" "$new"
+                ;;
+            "~ Clear"*)
+                clear_done
+                notify "Cleared" "$done_count tasks"
+                ;;
+            "? Undo last")
+                undo && notify "Undone" ""
+                ;;
+            [0-9]*)
+                # Extract task number
+                local task_num="${choice%%.*}"
+
+                # Alt+d for delete (exit code 10)
+                if [[ $code -eq 10 ]]; then
+                    delete "$task_num" && notify "Deleted" "${active_tasks[$((task_num-1))]}"
+                else
+                    done_task "$task_num" && notify "Done" "${active_tasks[$((task_num-1))]}"
+                fi
+                ;;
+        esac
+    done
+}
+
+notify() {
+    command -v notify-send &>/dev/null && notify-send "buttertodo" "$1: $2"
+}
+
+# ============================================================================
+# Main
+# ============================================================================
+
+usage() {
+    cat <<EOF
+buttertodo - minimal rofi todo manager
+
+Usage: buttertodo [command] [args]
+
+Commands:
+    (none)          Launch rofi UI
+    add <task>      Add a task
+    list            List all tasks
+    done <n>        Complete task n (strikethrough, move to bottom)
+    delete <n>      Delete task n
+    clear           Remove completed tasks
+    undo            Undo last action
+    edit            Open file in \$EDITOR
+
+Rofi keybinds:
+    Enter           Mark task done
+    Alt+a           Add new task
+    Alt+d           Delete task
+    Esc             Quit
+
+File: $TODO_FILE
+EOF
+}
+
+init
+
+case "${1:-}" in
+    "")         rofi_ui ;;
+    add|a)      shift; add "$@" ;;
+    list|ls|l)  list ;;
+    done|d)     done_task "$2" ;;
+    delete|rm)  delete "$2" ;;
+    clear)      clear_done ;;
+    undo|u)     undo ;;
+    edit|e)     ${EDITOR:-nvim} "$TODO_FILE" ;;
+    help|-h)    usage ;;
+    *)          echo "Unknown: $1"; usage; exit 1 ;;
+esac
