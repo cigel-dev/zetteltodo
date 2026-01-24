@@ -23,11 +23,56 @@ trap cleanup EXIT
 # ============================================================================
 
 add() {
-    [[ -z "$1" ]] && { echo "Usage: buttertodo add <task>"; return 1; }
+    [[ -z "$1" ]] && { echo "Usage: buttertodo add <task> [--due <datetime>]"; return 1; }
+
+    local task=""
+    local due=""
+    local due_input=""
+
+    # Parse arguments for --due flag
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --due|-d)
+                shift
+                due_input="$1"
+                shift
+                ;;
+            *)
+                task+="$1 "
+                shift
+                ;;
+        esac
+    done
+    task="${task% }"  # trim trailing space
+
+    # Check for @datetime inline syntax (everything after last @)
+    if [[ "$task" =~ @(.+)$ ]]; then
+        due_input="${BASH_REMATCH[1]}"
+        task="${task% @*}"
+    fi
+
+    # Parse due datetime
+    if [[ -n "$due_input" ]]; then
+        # Check if input has a time component
+        if [[ "$due_input" =~ [0-9]:[0-9]|[0-9](am|pm|AM|PM)|noon|midnight ]]; then
+            due=$(date -d "$due_input" '+%Y-%m-%d %H:%M' 2>/dev/null) || { echo "Invalid datetime: $due_input"; return 1; }
+        else
+            # No time specified, default to 23:59
+            due=$(date -d "$due_input" '+%Y-%m-%d' 2>/dev/null) || { echo "Invalid date: $due_input"; return 1; }
+            due="$due 23:59"
+        fi
+    fi
+
     cp "$TODO_FILE" "$BACKUP_FILE"
     local ts=$(date '+%Y-%m-%d')
-    echo "- [ ] $* *(added: $ts)*" >> "$TODO_FILE"
-    echo "Added: $* *(added: $ts)*"
+
+    if [[ -n "$due" ]]; then
+        echo "- [ ] $task *(added: $ts, due: $due)*" >> "$TODO_FILE"
+        echo "Added: $task (due: $due)"
+    else
+        echo "- [ ] $task *(added: $ts)*" >> "$TODO_FILE"
+        echo "Added: $task"
+    fi
 }
 
 list() {
@@ -145,6 +190,163 @@ undo() {
     echo "Undone"
 }
 
+# Check for due/overdue tasks
+check() {
+    local now=$(date '+%s')
+    local today=$(date '+%Y-%m-%d')
+    local mode="${1:-all}"  # all, today, overdue
+    local found=0
+
+    while IFS= read -r line; do
+        [[ "$line" =~ ^-\ \[\ \] ]] || continue
+        [[ "$line" =~ due:\ ([0-9-]+)( [0-9:]+)? ]] || continue
+
+        local due_date="${BASH_REMATCH[1]}"
+        local due_time="${BASH_REMATCH[2]}"
+        local due_full="$due_date${due_time:- 23:59}"
+        local due_ts=$(date -d "$due_full" '+%s' 2>/dev/null) || continue
+
+        local task="${line#- \[ \] }"
+        task="${task%% \*(added:*}"
+
+        local due_display="$due_date${due_time}"
+
+        case "$mode" in
+            today)
+                [[ "$due_date" == "$today" ]] && { echo "Due today ($due_display): $task"; ((found++)); }
+                ;;
+            overdue)
+                [[ "$due_ts" -lt "$now" ]] && { echo "Overdue ($due_display): $task"; ((found++)); }
+                ;;
+            all|*)
+                if [[ "$due_ts" -lt "$now" ]]; then
+                    echo "Overdue ($due_display): $task"
+                    ((found++))
+                elif [[ "$due_date" == "$today" ]]; then
+                    echo "Due today ($due_display): $task"
+                    ((found++))
+                fi
+                ;;
+        esac
+    done < "$TODO_FILE"
+
+    [[ $found -eq 0 ]] && echo "No tasks due"
+    return 0
+}
+
+# Send notification for due tasks (for use with cron/systemd timer)
+check_notify() {
+    local output=$(check all)
+    if [[ "$output" != "No tasks due" ]]; then
+        notify "Tasks due" "$output"
+    fi
+}
+
+# Set/change/clear due date on a task
+due() {
+    local num="$1"
+    shift
+    local new_due="$*"
+
+    [[ -z "$num" ]] && { echo "Usage: buttertodo due <number> [datetime|clear]"; return 1; }
+
+    local total
+    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+
+    if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
+        echo "Invalid task number (1-$total)"
+        return 1
+    fi
+
+    cp "$TODO_FILE" "$BACKUP_FILE"
+
+    # Parse new due datetime (empty or "clear" removes it)
+    local due_str=""
+    if [[ -n "$new_due" && "$new_due" != "clear" ]]; then
+        # Check if input has a time component
+        if [[ "$new_due" =~ [0-9]:[0-9]|[0-9](am|pm|AM|PM)|noon|midnight ]]; then
+            due_str=$(date -d "$new_due" '+%Y-%m-%d %H:%M' 2>/dev/null) || { echo "Invalid datetime: $new_due"; return 1; }
+        else
+            # No time specified, default to 23:59
+            due_str=$(date -d "$new_due" '+%Y-%m-%d' 2>/dev/null) || { echo "Invalid date: $new_due"; return 1; }
+            due_str="$due_str 23:59"
+        fi
+    fi
+
+    awk -v n="$num" -v due="$due_str" '
+        /^- \[ \]/ {
+            count++
+            if (count == n) {
+                # Remove existing due: if present (with optional time)
+                sub(/, due: [0-9-]+( [0-9:]+)?/, "")
+                # Add new due date before closing )*
+                if (due != "") {
+                    sub(/\)\*$/, ", due: " due ")*")
+                }
+                print
+                next
+            }
+        }
+        { print }
+    ' "$TODO_FILE" > /tmp/buttertodo_$$_due
+    mv /tmp/buttertodo_$$_due "$TODO_FILE"
+
+    if [[ -n "$due_str" ]]; then
+        echo "Set due: $due_str"
+    else
+        echo "Cleared due date"
+    fi
+}
+
+# Schedule a reminder for a task using at
+remind() {
+    local num="$1"
+    local when="$2"
+
+    [[ -z "$num" || -z "$when" ]] && { echo "Usage: buttertodo remind <number> <time>"; return 1; }
+
+    if ! command -v at &>/dev/null; then
+        echo "Error: 'at' command not found. Install 'at' package."
+        return 1
+    fi
+
+    local total
+    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+
+    if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
+        echo "Invalid task number (1-$total)"
+        return 1
+    fi
+
+    # Get the task text
+    local task=""
+    local count=0
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^-\ \[\ \] ]]; then
+            ((count++))
+            if [[ $count -eq $num ]]; then
+                task="${line#- \[ \] }"
+                task="${task%% \*(added:*}"
+                break
+            fi
+        fi
+    done < "$TODO_FILE"
+
+    # Auto-prepend "now + " for duration patterns like "2 hours", "30 minutes"
+    if [[ "$when" =~ ^[0-9]+\ *(minute|hour|day|week)s?$ ]]; then
+        when="now + $when"
+    fi
+
+    # Schedule with at (check for notification daemon at runtime)
+    echo "(pgrep -x dunst || pgrep -x swaync || pgrep -x mako || pgrep -x fnott) >/dev/null && notify-send 'buttertodo reminder' '$task' -i ''" | at "$when" 2>&1
+    if [[ $? -eq 0 ]]; then
+        echo "Reminder set for '$task' at $when"
+    else
+        echo "Failed to schedule reminder. Check 'at' time format."
+        return 1
+    fi
+}
+
 # ============================================================================
 # Rofi UI
 # ============================================================================
@@ -168,12 +370,26 @@ rofi_ui() {
         local num=0
 
         # Read active tasks
+        local now=$(date '+%s')
         while IFS= read -r line; do
             if [[ "$line" =~ ^-\ \[\ \] ]]; then
                 ((num++))
                 local task="${line#- \[ \] }"
                 active_tasks+=("$task")
-                menu+="$num. $task"$'\n'
+
+                # Check if overdue
+                local overdue=""
+                if [[ "$line" =~ due:\ ([0-9-]+)( [0-9:]+)? ]]; then
+                    local due_date="${BASH_REMATCH[1]}"
+                    local due_time="${BASH_REMATCH[2]}"
+                    local due_full="$due_date${due_time:- 23:59}"
+                    local due_ts=$(date -d "$due_full" '+%s' 2>/dev/null)
+                    if [[ -n "$due_ts" && "$due_ts" -lt "$now" ]]; then
+                        overdue="<span color='#ff6b6b'>⚠</span> "
+                    fi
+                fi
+
+                menu+="${overdue}$num. $task"$'\n'
             fi
         done < "$TODO_FILE"
 
@@ -202,7 +418,7 @@ rofi_ui() {
 
         # Show menu
         local choice
-        choice=$(echo -e "$menu" | rofi_menu -mesg "Enter: done | Alt+d: delete | Alt+a: add" -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a")
+        choice=$(echo -e "$menu" | rofi_menu -mesg "Enter: done | Alt+d: delete | Alt+a: add | Alt+r: remind | Alt+u: due" -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a" -kb-custom-3 "Alt+r" -kb-custom-4 "Alt+u")
         local code=$?
 
         # Esc pressed
@@ -230,13 +446,37 @@ rofi_ui() {
             "? Undo last")
                 undo && notify "Undone" ""
                 ;;
-            [0-9]*)
-                # Extract task number
-                local task_num="${choice%%.*}"
+            [0-9]*|"<span"*)
+                # Extract task number (strip overdue markup if present)
+                local clean_choice="${choice#*>⚠</span> }"
+                local task_num="${clean_choice%%.*}"
 
                 # Alt+d for delete (exit code 10)
                 if [[ $code -eq 10 ]]; then
                     delete "$task_num" && notify "Deleted" "${active_tasks[$((task_num-1))]}"
+                # Alt+r for remind (exit code 12)
+                elif [[ $code -eq 12 ]]; then
+                    local when
+                    when=$(echo "" | rofi_menu -p "remind at")
+                    if [[ -n "$when" ]]; then
+                        remind "$task_num" "$when" && notify "Reminder set" "$when"
+                    fi
+                # Alt+u for due (exit code 13)
+                elif [[ $code -eq 13 ]]; then
+                    local due_input
+                    local current_due=""
+                    local task_text="${active_tasks[$((task_num-1))]}"
+                    if [[ "$task_text" =~ due:\ ([0-9-]+( [0-9:]+)?) ]]; then
+                        current_due="${BASH_REMATCH[1]}"
+                    fi
+                    if [[ -n "$current_due" ]]; then
+                        due_input=$(echo "" | rofi_menu -p "due" -mesg "Current: $current_due")
+                    else
+                        due_input=$(echo "" | rofi_menu -p "due")
+                    fi
+                    if [[ -n "$due_input" ]]; then
+                        due "$task_num" "$due_input" && notify "Due set" "$due_input"
+                    fi
                 else
                     done_task "$task_num" && notify "Done" "${active_tasks[$((task_num-1))]}"
                 fi
@@ -246,7 +486,10 @@ rofi_ui() {
 }
 
 notify() {
-    command -v notify-send &>/dev/null && notify-send "buttertodo" "$1: $2"
+    # Check for notification daemon before sending
+    if pgrep -x dunst >/dev/null || pgrep -x swaync >/dev/null || pgrep -x mako >/dev/null || pgrep -x fnott >/dev/null; then
+        notify-send "buttertodo" "$1: $2" -i "" 2>/dev/null
+    fi
 }
 
 # ============================================================================
@@ -261,18 +504,36 @@ Usage: buttertodo [command] [args]
 
 Commands:
     (none)          Launch rofi UI
-    add <task>      Add a task
+    add <task>      Add a task (supports --due <date> or @date suffix)
     list            List all tasks
     done <n>        Complete task n (strikethrough, move to bottom)
     delete <n>      Delete task n
     clear           Remove completed tasks
     undo            Undo last action
     edit            Open file in \$EDITOR
+    check [mode]    Show due/overdue tasks (mode: all, today, overdue)
+    due <n> [time]  Set/change due date/time (or 'clear' to remove)
+    remind <n> <t>  Set reminder for task n at time t (uses 'at')
+
+Due dates (with optional time):
+    buttertodo add "task" --due tomorrow
+    buttertodo add "task" --due "friday 5pm"
+    buttertodo add "task @friday"
+    buttertodo add "task @tomorrow 9am"
+    buttertodo due 1 "friday 3pm"
+    buttertodo due 1 clear
+
+Reminders (requires 'at' package):
+    buttertodo remind 1 "2 hours"
+    buttertodo remind 1 "4pm"
+    buttertodo remind 1 "tomorrow 9am"
 
 Rofi keybinds:
     Enter           Mark task done
     Alt+a           Add new task
     Alt+d           Delete task
+    Alt+r           Set reminder (prompts for time)
+    Alt+u           Set due date/time
     Esc             Quit
 
 File: $TODO_FILE
@@ -282,14 +543,18 @@ EOF
 init
 
 case "${1:-}" in
-    "")         rofi_ui ;;
-    add|a)      shift; add "$@" ;;
-    list|ls|l)  list ;;
-    done|d)     done_task "$2" ;;
-    delete|rm)  delete "$2" ;;
-    clear)      clear_done ;;
-    undo|u)     undo ;;
-    edit|e)     ${EDITOR:-nvim} "$TODO_FILE" ;;
-    help|-h)    usage ;;
-    *)          echo "Unknown: $1"; usage; exit 1 ;;
+    "")             rofi_ui ;;
+    add|a)          shift; add "$@" ;;
+    list|ls|l)      list ;;
+    done|d)         done_task "$2" ;;
+    delete|rm)      delete "$2" ;;
+    clear)          clear_done ;;
+    undo|u)         undo ;;
+    edit|e)         ${EDITOR:-nvim} "$TODO_FILE" ;;
+    check|c)        check "$2" ;;
+    check-notify)   check_notify ;;
+    due)            due "$2" "$3" ;;
+    remind|r)       remind "$2" "$3" ;;
+    help|-h)        usage ;;
+    *)              echo "Unknown: $1"; usage; exit 1 ;;
 esac

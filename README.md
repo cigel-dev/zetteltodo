@@ -26,7 +26,8 @@ Installs to `~/.local/bin/buttertodo` and `~/.config/buttertodo/theme.rasi`.
 - `rofi` - GUI interface
 
 **Optional:**
-- `notify-send` - Desktop notifications
+- `notify-send` - Desktop notifications (dunst, swaync, mako, or fnott)
+- `at` - Scheduled reminders
 
 ---
 
@@ -41,7 +42,45 @@ buttertodo delete <n>   # Delete task n
 buttertodo clear        # Remove completed tasks
 buttertodo undo         # Undo last action
 buttertodo edit         # Open in $EDITOR
+buttertodo check        # Show due/overdue tasks
+buttertodo due <n> <t>  # Set due date/time on task n
+buttertodo remind <n> <t>  # Set reminder for task n
 ```
+
+### 📅 Due Dates
+
+Add due dates when creating tasks or set them later:
+
+```bash
+# Inline with --due flag
+buttertodo add "finish report" --due tomorrow
+buttertodo add "meeting prep" --due "friday 5pm"
+
+# Using @ suffix
+buttertodo add "call mom @sunday"
+buttertodo add "deploy @tomorrow 9am"
+
+# Set/change due on existing task
+buttertodo due 1 "friday 3pm"
+buttertodo due 1 clear   # remove due date
+
+# Check what's due
+buttertodo check           # all due/overdue
+buttertodo check today     # due today only
+buttertodo check overdue   # overdue only
+```
+
+### ⏰ Reminders
+
+Set one-time reminders using the `at` command:
+
+```bash
+buttertodo remind 1 "2 hours"
+buttertodo remind 1 "4pm"
+buttertodo remind 1 "tomorrow 9am"
+```
+
+Requires the `at` package to be installed.
 
 ### ⌨️ Rofi Keybinds
 
@@ -50,7 +89,11 @@ buttertodo edit         # Open in $EDITOR
 | Enter | Mark task done |
 | Alt+a | Add new task |
 | Alt+d | Delete task |
+| Alt+r | Set reminder |
+| Alt+u | Set due date |
 | Esc | Quit |
+
+Overdue tasks appear with a ⚠ warning indicator.
 
 ---
 
@@ -60,9 +103,11 @@ Tasks are stored in `~/.local/share/buttertodo/todos.md`:
 
 ```md
 - [ ] Buy groceries *(added: 2025-01-21)*
-- [ ] Fix bug in parser *(added: 2025-01-20)*
+- [ ] Finish report *(added: 2025-01-21, due: 2025-01-25 17:00)*
 - [x] ~~Write tests~~ *(added: 2025-01-19, done: 2025-01-21)*
 ```
+
+Standard markdown checkboxes with metadata - easy to edit on mobile or sync across devices.
 
 ---
 
