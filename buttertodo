@@ -337,8 +337,8 @@ remind() {
         when="now + $when"
     fi
 
-    # Schedule with at (check for notification daemon at runtime)
-    echo "(pgrep -x dunst || pgrep -x swaync || pgrep -x mako || pgrep -x fnott) >/dev/null && notify-send 'buttertodo reminder' '$task' -i ''" | at "$when" 2>&1
+    # Schedule with at - notify-send handles D-Bus communication to any notification daemon
+    echo "notify-send 'buttertodo reminder' '$task' 2>/dev/null" | at "$when" 2>&1
     if [[ $? -eq 0 ]]; then
         echo "Reminder set for '$task' at $when"
     else
@@ -486,10 +486,9 @@ rofi_ui() {
 }
 
 notify() {
-    # Check for notification daemon before sending
-    if pgrep -x dunst >/dev/null || pgrep -x swaync >/dev/null || pgrep -x mako >/dev/null || pgrep -x fnott >/dev/null; then
-        notify-send "buttertodo" "$1: $2" -i "" 2>/dev/null
-    fi
+    # Use notify-send directly - it talks to any D-Bus compliant notification daemon
+    # Works with GNOME, KDE, XFCE, Cosmic, dunst, mako, swaync, etc.
+    command -v notify-send &>/dev/null && notify-send "buttertodo" "$1: $2" 2>/dev/null
 }
 
 # ============================================================================
