@@ -2,13 +2,14 @@
 # buttertodo - minimal rofi todo manager with markdown format
 # File is plain markdown with checkboxes for mobile editing
 
-TODO_FILE="${BUTTERTODO_FILE:-$HOME/.local/share/buttertodo/todos.md}"
+BUTTER_DIR="${BUTTER_DIR:-$HOME/.butter}"
+TODO_FILE="${BUTTERTODO_FILE:-$BUTTER_DIR/todos.md}"
 ROFI_THEME="${BUTTERTODO_THEME:-$HOME/.config/buttertodo/theme.rasi}"
 BACKUP_FILE="${TODO_FILE}.bak"
 
 # Ensure files exist
 init() {
-    mkdir -p "$(dirname "$TODO_FILE")"
+    mkdir -p "$BUTTER_DIR"
     touch "$TODO_FILE"
 }
 
@@ -69,9 +70,11 @@ add() {
     if [[ -n "$due" ]]; then
         echo "- [ ] $task *(added: $ts, due: $due)*" >> "$TODO_FILE"
         echo "Added: $task (due: $due)"
+        notify "Added" "$task (due: $due)"
     else
         echo "- [ ] $task *(added: $ts)*" >> "$TODO_FILE"
         echo "Added: $task"
+        notify "Added" "$task"
     fi
 }
 
@@ -132,6 +135,7 @@ done_task() {
     mv /tmp/buttertodo_$$_done "$TODO_FILE"
 
     echo "Completed: $task_text"
+    notify "Done" "$task_text"
 }
 
 # Delete by line number
@@ -159,6 +163,7 @@ delete() {
     mv /tmp/buttertodo_$$_del "$TODO_FILE"
 
     echo "Deleted task $num"
+    notify "Deleted" "task $num"
 }
 
 # Clear completed tasks
@@ -178,6 +183,7 @@ clear_done() {
     mv /tmp/buttertodo_$$_clear "$TODO_FILE"
 
     echo "Cleared $count completed task(s)"
+    notify "Cleared" "$count task(s)"
 }
 
 # Undo last operation
@@ -188,6 +194,7 @@ undo() {
     fi
     mv "$BACKUP_FILE" "$TODO_FILE"
     echo "Undone"
+    notify "Undone" ""
 }
 
 # Check for due/overdue tasks

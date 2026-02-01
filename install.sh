@@ -6,7 +6,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_BIN="${HOME}/.local/bin"
 INSTALL_CONFIG="${HOME}/.config/buttertodo"
-INSTALL_DATA="${HOME}/.local/share/buttertodo"
+BUTTER_DIR="${HOME}/.butter"
 
 echo "Installing buttertodo..."
 
@@ -22,18 +22,14 @@ fi
 
 # Check for notify-send (optional)
 if ! command -v notify-send &> /dev/null; then
-    echo "Note: notify-send is not installed (optional)"
-    echo "Install for desktop notifications:"
-    echo "              sudo apt install libnotify-bin (Debian/Ubuntu)"
-    echo "              sudo pacman -S libnotify (Arch)"
-    echo "              sudo dnf install libnotify (Fedora)"
+    echo "Note: notify-send not installed (optional)"
     echo ""
 fi
 
 # Create directories
 mkdir -p "$INSTALL_BIN"
 mkdir -p "$INSTALL_CONFIG"
-mkdir -p "$INSTALL_DATA"
+mkdir -p "$BUTTER_DIR"
 
 # Install script
 cp "$SCRIPT_DIR/buttertodo" "$INSTALL_BIN/buttertodo"
@@ -55,3 +51,5 @@ echo ""
 echo "Installed:"
 echo "  $INSTALL_BIN/buttertodo"
 echo "  $INSTALL_CONFIG/theme.rasi"
+echo ""
+echo "Data: $BUTTER_DIR/todos.md"
