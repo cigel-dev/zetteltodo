@@ -122,7 +122,7 @@ Standard markdown checkboxes with metadata - easy to edit on mobile or sync acro
 
 ## 📄 License
 
-MIT License - Use it, modify it, share it.
+GPL-2.0 - See [LICENSE](LICENSE) for details.
 
 ---
 
