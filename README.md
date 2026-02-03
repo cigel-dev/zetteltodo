@@ -19,6 +19,8 @@ cd buttertodo && ./install.sh
 
 Installs to `~/.local/bin/buttertodo` and `~/.config/buttertodo/theme.rasi`.
 
+The installer will ask if you want to enable automatic due date notifications (checks every 3 hours: 8am, 11am, 2pm, 5pm, 8pm).
+
 ### Dependencies
 
 **Required:**
@@ -82,6 +84,19 @@ buttertodo remind 1 "tomorrow 9am"
 
 Requires the `at` package to be installed.
 
+### 🔔 Automatic Due Date Notifications
+
+The installer sets up a systemd timer that checks for due/overdue tasks every 3 hours (8am, 11am, 2pm, 5pm, 8pm) and sends a desktop notification.
+
+```bash
+# Check timer status
+systemctl --user status buttertodo-check.timer
+
+# Enable/disable notifications
+systemctl --user enable --now buttertodo-check.timer
+systemctl --user disable --now buttertodo-check.timer
+```
+
 ### ⌨️ Rofi Keybinds
 
 | Key | Action |
@@ -99,7 +114,7 @@ Overdue tasks appear with a ⚠ warning indicator.
 
 ## 🗂️ File Format
 
-Tasks are stored in `~/.local/share/buttertodo/todos.md`:
+Tasks are stored in `~/.butter/todos.md`:
 
 ```md
 - [ ] Buy groceries *(added: 2025-01-21)*
@@ -115,7 +130,7 @@ Standard markdown checkboxes with metadata - easy to edit on mobile or sync acro
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BUTTERTODO_FILE` | `~/.local/share/buttertodo/todos.md` | Todo file location |
+| `BUTTERTODO_FILE` | `~/.butter/todos.md` | Todo file location |
 | `BUTTERTODO_THEME` | `~/.config/buttertodo/theme.rasi` | Rofi theme |
 
 ---

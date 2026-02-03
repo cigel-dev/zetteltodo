@@ -6,6 +6,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_BIN="${HOME}/.local/bin"
 INSTALL_CONFIG="${HOME}/.config/buttertodo"
+INSTALL_SYSTEMD="${HOME}/.config/systemd/user"
 BUTTER_DIR="${HOME}/.butter"
 
 echo "Installing buttertodo..."
@@ -29,6 +30,7 @@ fi
 # Create directories
 mkdir -p "$INSTALL_BIN"
 mkdir -p "$INSTALL_CONFIG"
+mkdir -p "$INSTALL_SYSTEMD"
 mkdir -p "$BUTTER_DIR"
 
 # Install script
@@ -38,6 +40,23 @@ chmod +x "$INSTALL_BIN/buttertodo"
 # Install theme
 cp "$SCRIPT_DIR/theme.rasi" "$INSTALL_CONFIG/theme.rasi"
 
+# Install systemd timer for due date notifications
+cp "$SCRIPT_DIR/buttertodo-check.timer" "$INSTALL_SYSTEMD/buttertodo-check.timer"
+cp "$SCRIPT_DIR/buttertodo-check.service" "$INSTALL_SYSTEMD/buttertodo-check.service"
+
+# Ask about enabling notifications
+echo ""
+echo "Enable due date notifications? (checks every 3 hours: 8am, 11am, 2pm, 5pm, 8pm)"
+read -p "[Y/n] " enable_timer
+if [[ ! "$enable_timer" =~ ^[Nn]$ ]]; then
+    systemctl --user daemon-reload
+    systemctl --user enable --now buttertodo-check.timer
+    echo "Notifications enabled!"
+else
+    echo "Skipped. Enable later with:"
+    echo "  systemctl --user enable --now buttertodo-check.timer"
+fi
+
 # Check if ~/.local/bin is in PATH
 if [[ ":$PATH:" != *":$INSTALL_BIN:"* ]]; then
     echo ""
@@ -46,10 +65,13 @@ if [[ ":$PATH:" != *":$INSTALL_BIN:"* ]]; then
     echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi
 
+echo ""
 echo "Done!"
 echo ""
 echo "Installed:"
 echo "  $INSTALL_BIN/buttertodo"
 echo "  $INSTALL_CONFIG/theme.rasi"
+echo "  $INSTALL_SYSTEMD/buttertodo-check.timer"
+echo "  $INSTALL_SYSTEMD/buttertodo-check.service"
 echo ""
 echo "Data: $BUTTER_DIR/todos.md"
