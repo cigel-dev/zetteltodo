@@ -21,9 +21,22 @@ if ! command -v rofi &> /dev/null; then
     echo ""
 fi
 
+# Check for at (recommended for exact-time reminders)
+if ! command -v at &> /dev/null; then
+    echo "Recommended: 'at' is not installed"
+    echo "Reminders will still work via the systemd timer, but 'at' provides exact-time precision"
+    echo "Install with: sudo apt install at (Debian/Ubuntu)"
+    echo "              sudo pacman -S at (Arch)"
+    echo "              sudo dnf install at (Fedora)"
+    echo ""
+fi
+
 # Check for notify-send (optional)
 if ! command -v notify-send &> /dev/null; then
     echo "Note: notify-send not installed (optional)"
+    echo "Install with: sudo apt install libnotify-bin (Debian/Ubuntu)"
+    echo "              sudo pacman -S libnotify (Arch)"
+    echo "              sudo dnf install libnotify (Fedora)"
     echo ""
 fi
 
@@ -46,7 +59,7 @@ cp "$SCRIPT_DIR/buttertodo-check.service" "$INSTALL_SYSTEMD/buttertodo-check.ser
 
 # Ask about enabling notifications
 echo ""
-echo "Enable due date notifications? (checks every 3 hours: 8am, 11am, 2pm, 5pm, 8pm)"
+echo "Enable due date notifications? (checks every 30 minutes)"
 read -p "[Y/n] " enable_timer
 if [[ ! "$enable_timer" =~ ^[Nn]$ ]]; then
     systemctl --user daemon-reload

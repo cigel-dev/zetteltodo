@@ -19,7 +19,7 @@ cd buttertodo && ./install.sh
 
 Installs to `~/.local/bin/buttertodo` and `~/.config/buttertodo/theme.rasi`.
 
-The installer will ask if you want to enable automatic due date notifications (checks every 3 hours: 8am, 11am, 2pm, 5pm, 8pm).
+The installer will ask if you want to enable automatic due date and reminder notifications (checks every 30 minutes).
 
 ### Dependencies
 
@@ -27,9 +27,11 @@ The installer will ask if you want to enable automatic due date notifications (c
 - `bash` - Core functionality
 - `rofi` - GUI interface
 
+**Recommended:**
+- `at` - Exact-time reminders (without it, reminders rely on the systemd timer)
+
 **Optional:**
 - `notify-send` - Desktop notifications (dunst, swaync, mako, or fnott)
-- `at` - Scheduled reminders
 
 ---
 
@@ -74,19 +76,19 @@ buttertodo check overdue   # overdue only
 
 ### ⏰ Reminders
 
-Set one-time reminders using the `at` command:
+Set reminders on tasks. If `at` is installed, you get exact-time notifications. Either way, reminders are stored in the todo file and caught by the systemd timer every 30 minutes.
 
 ```bash
+buttertodo remind 1 "47 minutes"
 buttertodo remind 1 "2 hours"
-buttertodo remind 1 "4pm"
+buttertodo remind 1 "friday 3pm"
 buttertodo remind 1 "tomorrow 9am"
+buttertodo remind 1 clear          # remove reminder
 ```
-
-Requires the `at` package to be installed.
 
 ### 🔔 Automatic Due Date Notifications
 
-The installer sets up a systemd timer that checks for due/overdue tasks every 3 hours (8am, 11am, 2pm, 5pm, 8pm) and sends a desktop notification.
+The installer sets up a systemd timer that checks for due/overdue tasks and triggered reminders every 30 minutes and sends a desktop notification.
 
 ```bash
 # Check timer status
@@ -108,7 +110,7 @@ systemctl --user disable --now buttertodo-check.timer
 | Alt+u | Set due date |
 | Esc | Quit |
 
-Overdue tasks appear with a ⚠ warning indicator.
+Overdue tasks appear with a ⚠ warning indicator. Triggered reminders show a 🔔 icon.
 
 ---
 
@@ -119,6 +121,7 @@ Tasks are stored in `~/.butter/todos.md`:
 ```md
 - [ ] Buy groceries *(added: 2025-01-21)*
 - [ ] Finish report *(added: 2025-01-21, due: 2025-01-25 17:00)*
+- [ ] Call dentist *(added: 2025-01-21, remind: 2025-01-23 09:00)*
 - [x] ~~Write tests~~ *(added: 2025-01-19, done: 2025-01-21)*
 ```
 
