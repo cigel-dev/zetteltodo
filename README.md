@@ -138,31 +138,23 @@ Standard markdown checkboxes with metadata - easy to edit on mobile or sync acro
 
 ---
 
-## 📄 License
+## License
 
 GPL-2.0 - See [LICENSE](LICENSE) for details.
 
----
-
-## ☕ Support
-
-If ButterTodo has been helpful, consider buying me a coffee:
+## Support
 
 <a href="https://www.buymeacoffee.com/justaguylinux" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy me a coffee" /></a>
 
-## 📺 Watch on YouTube
+## Connect
 
-Want to see productivity workflows in action?
-🎥 Check out [JustAGuy Linux on YouTube](https://www.youtube.com/@JustAGuyLinux)
-
----
-
-## 🙋 Community
-
-- **Issues**: [Codeberg Issues](https://codeberg.org/justaguylinux/buttertodo/issues)
-- **Discussions**: Share workflows and tips
-- **Pull Requests**: Contributions welcome
+- [YouTube](https://youtube.com/@justaguylinux)
+- [Codeberg](https://codeberg.org/justaguylinux)
+- [Discourse](https://lab.justaguylinux.com)
+- [Matrix](https://app.element.io/#/room/#justaguylinux:matrix.org)
+- [Wiki](https://justaguy.wiki)
+- [Mastodon](https://fosstodon.org/@justaguylinux)
 
 ---
 
-Made with 🧈 by [JustAGuyLinux](https://www.youtube.com/@justaguylinux)
+Made with butter by JustAGuyLinux
