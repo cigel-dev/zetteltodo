@@ -50,8 +50,9 @@ mkdir -p "$BUTTER_DIR"
 cp "$SCRIPT_DIR/buttertodo" "$INSTALL_BIN/buttertodo"
 chmod +x "$INSTALL_BIN/buttertodo"
 
-# Install theme
+# Install themes
 cp "$SCRIPT_DIR/theme.rasi" "$INSTALL_CONFIG/theme.rasi"
+cp "$SCRIPT_DIR/quick.rasi" "$INSTALL_CONFIG/quick.rasi"
 
 # Install systemd timer for due date notifications
 cp "$SCRIPT_DIR/buttertodo-check.timer" "$INSTALL_SYSTEMD/buttertodo-check.timer"
@@ -84,6 +85,7 @@ echo ""
 echo "Installed:"
 echo "  $INSTALL_BIN/buttertodo"
 echo "  $INSTALL_CONFIG/theme.rasi"
+echo "  $INSTALL_CONFIG/quick.rasi"
 echo "  $INSTALL_SYSTEMD/buttertodo-check.timer"
 echo "  $INSTALL_SYSTEMD/buttertodo-check.service"
 echo ""

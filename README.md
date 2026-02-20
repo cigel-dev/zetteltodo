@@ -17,7 +17,7 @@ git clone https://codeberg.org/justaguylinux/buttertodo.git
 cd buttertodo && ./install.sh
 ```
 
-Installs to `~/.local/bin/buttertodo` and `~/.config/buttertodo/theme.rasi`.
+Installs to `~/.local/bin/buttertodo` and `~/.config/buttertodo/`.
 
 The installer will ask if you want to enable automatic due date and reminder notifications (checks every 30 minutes).
 
@@ -39,6 +39,7 @@ The installer will ask if you want to enable automatic due date and reminder not
 
 ```bash
 buttertodo              # Launch rofi UI
+buttertodo --quick      # Launcher-style quick-add popup (for keybinds)
 buttertodo add <task>   # Add a task
 buttertodo list         # List all tasks
 buttertodo done <n>     # Complete task n
@@ -129,7 +130,20 @@ Standard markdown checkboxes with metadata - easy to edit on mobile or sync acro
 
 ---
 
-## 🎨 Configuration
+## 🎨 Theming
+
+Two themes are installed to `~/.config/buttertodo/`:
+- `theme.rasi` - main rofi UI theme
+- `quick.rasi` - compact launcher-style theme for `--quick`
+
+Edit either file to match your desktop. `quick.rasi` imports `theme.rasi` so colors stay consistent automatically.
+
+**Recommended keybind** (add to your WM config):
+```
+buttertodo --quick      # quick task popup
+```
+
+## ⚙️ Configuration
 
 | Variable | Default | Description |
 |----------|---------|-------------|

@@ -5,6 +5,7 @@
 BUTTER_DIR="${BUTTER_DIR:-$HOME/.butter}"
 TODO_FILE="${BUTTERTODO_FILE:-$BUTTER_DIR/todos.md}"
 ROFI_THEME="${BUTTERTODO_THEME:-$HOME/.config/buttertodo/theme.rasi}"
+QUICK_THEME="$HOME/.config/buttertodo/quick.rasi"
 BACKUP_FILE="${TODO_FILE}.bak"
 
 # Ensure files exist
@@ -404,6 +405,12 @@ rofi_menu() {
     rofi -dmenu -p "🧈 buttertodo" -i -markup-rows $theme_arg "$@"
 }
 
+rofi_quick_add() {
+    local text
+    text=$(echo "" | rofi -dmenu -p "quick task:" -theme "$QUICK_THEME")
+    [[ -n "$text" ]] && add "$text"
+}
+
 rofi_ui() {
     if ! command -v rofi &>/dev/null; then
         echo "rofi not found"
@@ -437,7 +444,9 @@ rofi_ui() {
                     [[ -n "$ts" && "$ts" -lt "$now" ]] && overdue="<span color='#ffdd57'>🔔</span> "
                 fi
 
-                menu+="${overdue}$num. $task"$'\n'
+                local escaped="${task//</&lt;}"
+                escaped="${escaped//>/&gt;}"
+                menu+="${overdue}$num. $escaped"$'\n'
             fi
         done < "$TODO_FILE"
 
@@ -453,6 +462,8 @@ rofi_ui() {
                     # Extract task text (remove checkbox and ~~)
                     local done_task="${line#- \[x\] }"
                     done_task="${done_task//\~\~/}"
+                    done_task="${done_task//</&lt;}"
+                    done_task="${done_task//>/&gt;}"
                     menu+="<s>$done_task</s>"$'\n'
                 fi
             done < "$TODO_FILE"
@@ -571,6 +582,7 @@ Usage: buttertodo [command] [args]
 
 Commands:
     (none)          Launch rofi UI
+    --quick, -q     Launcher-style quick-add popup (for keybinds)
     add <task>      Add a task (supports --due <date> or @date suffix)
     list            List all tasks
     done <n>        Complete task n (strikethrough, move to bottom)
@@ -613,6 +625,7 @@ init
 
 case "${1:-}" in
     "")             rofi_ui ;;
+    --quick|-q)     rofi_quick_add ;;
     add|a)          shift; add "$@" ;;
     list|ls|l)      list ;;
     done|d)         done_task "$2" ;;
