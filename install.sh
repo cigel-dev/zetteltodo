@@ -55,8 +55,8 @@ cp "$SCRIPT_DIR/config/theme.rasi" "$INSTALL_CONFIG/theme.rasi"
 cp "$SCRIPT_DIR/config/quick.rasi" "$INSTALL_CONFIG/quick.rasi"
 
 # Install systemd timer for due date notifications
-cp "$SCRIPT_DIR/buttertodo-check.timer" "$INSTALL_SYSTEMD/buttertodo-check.timer"
-cp "$SCRIPT_DIR/buttertodo-check.service" "$INSTALL_SYSTEMD/buttertodo-check.service"
+cp "$SCRIPT_DIR/systemd/buttertodo-check.timer" "$INSTALL_SYSTEMD/buttertodo-check.timer"
+cp "$SCRIPT_DIR/systemd/buttertodo-check.service" "$INSTALL_SYSTEMD/buttertodo-check.service"
 
 # Ask about enabling notifications
 echo ""

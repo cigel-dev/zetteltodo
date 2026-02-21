@@ -104,12 +104,16 @@ systemctl --user disable --now buttertodo-check.timer
 
 | Key | Action |
 |-----|--------|
-| Enter | Mark task done |
+| Enter | Open action menu for selected task |
 | Alt+a | Add new task |
-| Alt+d | Delete task |
-| Alt+r | Set reminder |
-| Alt+u | Set due date |
-| Esc | Quit |
+| Alt+d | Delete task directly |
+| Esc | Quit / Back |
+
+**Action menu** (opened by pressing Enter on a task):
+- **Mark done** — completes the task with strikethrough
+- **Set due date** — shows current due date if set, accepts natural language (`friday 5pm`, `clear`)
+- **Set reminder** — shows current reminder if set, accepts natural language (`2 hours`, `tomorrow 9am`, `clear`)
+- **Delete** — removes the task
 
 Overdue tasks appear with a ⚠ warning indicator. Triggered reminders show a 🔔 icon.
 
@@ -140,8 +144,10 @@ Edit either file to match your desktop. `quick.rasi` imports `theme.rasi` so col
 
 **Recommended keybind** (add to your WM config):
 ```
-buttertodo --quick      # quick task popup
+buttertodo --quick      # quick task popup with optional reminder
 ```
+
+The `--quick` popup asks for the task first, then optionally a reminder time. Hit Enter blank to skip the reminder.
 
 ## ⚙️ Configuration
 

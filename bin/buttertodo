@@ -408,7 +408,18 @@ rofi_menu() {
 rofi_quick_add() {
     local text
     text=$(echo "" | rofi -dmenu -p "quick task:" -theme "$QUICK_THEME")
-    [[ -n "$text" ]] && add "$text"
+    [[ -z "$text" ]] && return
+
+    add "$text"
+
+    # Optional reminder prompt
+    local when
+    when=$(echo "" | rofi -dmenu -p "remind? (blank to skip):" -theme "$QUICK_THEME")
+    if [[ -n "$when" ]]; then
+        local total
+        total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+        [[ "$total" -gt 0 ]] && remind "$total" "$when"
+    fi
 }
 
 rofi_ui() {
@@ -477,7 +488,8 @@ rofi_ui() {
 
         # Show menu
         local choice
-        choice=$(printf '%s\n' "$menu" | rofi_menu -mesg "Enter: done | Alt+d: delete | Alt+a: add | Alt+r: remind | Alt+u: due" -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a" -kb-custom-3 "Alt+r" -kb-custom-4 "Alt+u")
+        choice=$(printf '%s\n' "$menu" | rofi_menu -mesg "Enter: actions | Alt+d: delete | Alt+a: add" \
+            -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a")
         local code=$?
 
         # Esc pressed
@@ -486,79 +498,92 @@ rofi_ui() {
         # Alt+a for add (exit code 11)
         if [[ $code -eq 11 ]]; then
             local new
-            new=$(echo "" | rofi_menu -p "new")
-            if [[ -n "$new" ]]; then
-                local result
-                result=$(add "$new" 2>&1) || notify "Error" "$result"
-            fi
+            new=$(echo "" | rofi_menu -p "new task")
+            [[ -n "$new" ]] && add "$new"
             continue
         fi
 
         case "$choice" in
-            "---"|"<s>"*) continue ;;  # skip separators and completed tasks
+            "---"|"<s>"*) continue ;;
             "+ Add task")
                 local new
-                new=$(echo "" | rofi_menu -p "new")
-                if [[ -n "$new" ]]; then
-                    local result
-                    result=$(add "$new" 2>&1) || notify "Error" "$result"
-                fi
+                new=$(echo "" | rofi_menu -p "new task")
+                [[ -n "$new" ]] && add "$new"
                 ;;
             "~ Clear"*)
                 clear_done
-                notify "Cleared" "$done_count tasks"
                 ;;
             "? Undo last")
-                undo && notify "Undone" ""
+                undo
                 ;;
             [0-9]*|"<span"*)
-                # Extract task number (strip overdue markup if present)
-                local clean_choice="${choice#*>⚠</span> }"
+                # Extract task number (strip any leading span markup)
+                local clean_choice
+                clean_choice=$(echo "$choice" | sed 's|<[^>]*>||g')
                 local task_num="${clean_choice%%.*}"
+                local task_text="${active_tasks[$((task_num-1))]}"
+                local task_display=$(task_name "$task_text")
 
-                # Alt+d for delete (exit code 10)
+                # Alt+d for direct delete
                 if [[ $code -eq 10 ]]; then
-                    delete "$task_num" && notify "Deleted" "${active_tasks[$((task_num-1))]}"
-                # Alt+r for remind (exit code 12)
-                elif [[ $code -eq 12 ]]; then
-                    local when
-                    when=$(echo "" | rofi_menu -p "remind at")
-                    if [[ -n "$when" ]]; then
-                        local result
-                        result=$(remind "$task_num" "$when" 2>&1)
-                        if [[ $? -eq 0 ]]; then
-                            local tname=$(task_name "${active_tasks[$((task_num-1))]}")
-                            notify "Reminder set" "'$tname' at $when"
-                        else
-                            notify "Error" "$result"
-                        fi
-                    fi
-                # Alt+u for due (exit code 13)
-                elif [[ $code -eq 13 ]]; then
-                    local due_input
-                    local current_due=""
-                    local task_text="${active_tasks[$((task_num-1))]}"
-                    if [[ "$task_text" =~ due:\ ([0-9-]+( [0-9:]+)?) ]]; then
-                        current_due="${BASH_REMATCH[1]}"
-                    fi
-                    if [[ -n "$current_due" ]]; then
-                        due_input=$(echo "" | rofi_menu -p "due" -mesg "Current: $current_due")
-                    else
-                        due_input=$(echo "" | rofi_menu -p "due")
-                    fi
-                    if [[ -n "$due_input" ]]; then
-                        local result
-                        result=$(due "$task_num" "$due_input" 2>&1)
-                        if [[ $? -eq 0 ]]; then
-                            local tname=$(task_name "${active_tasks[$((task_num-1))]}")
-                            notify "Due set" "'$tname' due $due_input"
-                        else
-                            notify "Error" "$result"
-                        fi
-                    fi
-                else
-                    done_task "$task_num" && notify "Done" "${active_tasks[$((task_num-1))]}"
+                    delete "$task_num"
+                    continue
                 fi
+
+                # Enter — show action menu
+                local action_menu=""
+                action_menu+="Mark done"$'\n'
+
+                # Show current due/reminder in menu if set
+                local current_due=""
+                local current_remind=""
+                [[ "$task_text" =~ due:\ ([0-9-]+( [0-9:]+)?) ]] && current_due="${BASH_REMATCH[1]}"
+                [[ "$task_text" =~ remind:\ ([0-9-]+( [0-9:]+)?) ]] && current_remind="${BASH_REMATCH[1]}"
+
+                if [[ -n "$current_due" ]]; then
+                    action_menu+="Set due date <span color='#78a9ff'>($current_due)</span>"$'\n'
+                else
+                    action_menu+="Set due date"$'\n'
+                fi
+                if [[ -n "$current_remind" ]]; then
+                    action_menu+="Set reminder <span color='#78a9ff'>($current_remind)</span>"$'\n'
+                else
+                    action_menu+="Set reminder"$'\n'
+                fi
+                action_menu+="Delete"$'\n'
+                action_menu+="---"$'\n'
+                action_menu+="Back"
+
+                local action
+                action=$(echo -e "$action_menu" | rofi_menu "task $task_num" -mesg "$task_display")
+                [[ $? -eq 1 || "$action" == "Back" || "$action" == "---" ]] && continue
+
+                case "$action" in
+                    "Mark done")
+                        done_task "$task_num"
+                        ;;
+                    "Set due date"*)
+                        local due_input
+                        if [[ -n "$current_due" ]]; then
+                            due_input=$(echo "" | rofi_menu -p "due date" -mesg "Current: $current_due  |  'clear' to remove")
+                        else
+                            due_input=$(echo "" | rofi_menu -p "due date" -mesg "e.g. tomorrow, friday 5pm, 2025-12-31")
+                        fi
+                        [[ -n "$due_input" ]] && due "$task_num" "$due_input"
+                        ;;
+                    "Set reminder"*)
+                        local when
+                        if [[ -n "$current_remind" ]]; then
+                            when=$(echo "" | rofi_menu -p "reminder" -mesg "Current: $current_remind  |  'clear' to remove")
+                        else
+                            when=$(echo "" | rofi_menu -p "reminder" -mesg "e.g. 2 hours, tomorrow 9am, friday 3pm")
+                        fi
+                        [[ -n "$when" ]] && remind "$task_num" "$when"
+                        ;;
+                    "Delete")
+                        delete "$task_num"
+                        ;;
+                esac
                 ;;
         esac
     done
@@ -610,11 +635,9 @@ Reminders (exact via at, persistent via systemd timer):
     buttertodo remind 1 clear
 
 Rofi keybinds:
-    Enter           Mark task done
+    Enter           Open action menu (done, due, remind, delete)
     Alt+a           Add new task
-    Alt+d           Delete task
-    Alt+r           Set reminder (prompts for time)
-    Alt+u           Set due date/time
+    Alt+d           Delete task directly
     Esc             Quit
 
 File: $TODO_FILE
