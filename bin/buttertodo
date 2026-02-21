@@ -402,7 +402,7 @@ remind() {
 rofi_menu() {
     local theme_arg=""
     [[ -f "$ROFI_THEME" ]] && theme_arg="-theme $ROFI_THEME"
-    rofi -dmenu -p "🧈 buttertodo" -i -markup-rows $theme_arg "$@"
+    rofi -dmenu -p "$1" -i -markup-rows $theme_arg "${@:2}"
 }
 
 rofi_quick_add() {
@@ -488,7 +488,7 @@ rofi_ui() {
 
         # Show menu
         local choice
-        choice=$(printf '%s\n' "$menu" | rofi_menu -mesg "Enter: actions | Alt+d: delete | Alt+a: add" \
+        choice=$(printf '%s\n' "$menu" | rofi_menu "🧈 buttertodo" -mesg "Enter: actions | Alt+d: delete | Alt+a: add" \
             -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a")
         local code=$?
 
@@ -498,7 +498,7 @@ rofi_ui() {
         # Alt+a for add (exit code 11)
         if [[ $code -eq 11 ]]; then
             local new
-            new=$(echo "" | rofi_menu -p "new task")
+            new=$(echo "" | rofi_menu "new task")
             [[ -n "$new" ]] && add "$new"
             continue
         fi
@@ -507,7 +507,7 @@ rofi_ui() {
             "---"|"<s>"*) continue ;;
             "+ Add task")
                 local new
-                new=$(echo "" | rofi_menu -p "new task")
+                new=$(echo "" | rofi_menu "new task")
                 [[ -n "$new" ]] && add "$new"
                 ;;
             "~ Clear"*)
@@ -517,10 +517,9 @@ rofi_ui() {
                 undo
                 ;;
             [0-9]*|"<span"*)
-                # Extract task number (strip any leading span markup)
-                local clean_choice
-                clean_choice=$(echo "$choice" | sed 's|<[^>]*>||g')
-                local task_num="${clean_choice%%.*}"
+                # Extract task number (strip HTML tags, then any leading non-digits like emojis)
+                local task_num
+                task_num=$(echo "$choice" | sed 's/<[^>]*>//g; s/^[^0-9]*//' | cut -d'.' -f1 | tr -d '[:space:]')
                 local task_text="${active_tasks[$((task_num-1))]}"
                 local task_display=$(task_name "$task_text")
 
@@ -565,18 +564,18 @@ rofi_ui() {
                     "Set due date"*)
                         local due_input
                         if [[ -n "$current_due" ]]; then
-                            due_input=$(echo "" | rofi_menu -p "due date" -mesg "Current: $current_due  |  'clear' to remove")
+                            due_input=$(echo "" | rofi_menu "due date" -mesg "Current: $current_due  |  'clear' to remove")
                         else
-                            due_input=$(echo "" | rofi_menu -p "due date" -mesg "e.g. tomorrow, friday 5pm, 2025-12-31")
+                            due_input=$(echo "" | rofi_menu "due date" -mesg "e.g. tomorrow, friday 5pm, 2025-12-31")
                         fi
                         [[ -n "$due_input" ]] && due "$task_num" "$due_input"
                         ;;
                     "Set reminder"*)
                         local when
                         if [[ -n "$current_remind" ]]; then
-                            when=$(echo "" | rofi_menu -p "reminder" -mesg "Current: $current_remind  |  'clear' to remove")
+                            when=$(echo "" | rofi_menu "reminder" -mesg "Current: $current_remind  |  'clear' to remove")
                         else
-                            when=$(echo "" | rofi_menu -p "reminder" -mesg "e.g. 2 hours, tomorrow 9am, friday 3pm")
+                            when=$(echo "" | rofi_menu "reminder" -mesg "e.g. 2 hours, tomorrow 9am, friday 3pm")
                         fi
                         [[ -n "$when" ]] && remind "$task_num" "$when"
                         ;;
