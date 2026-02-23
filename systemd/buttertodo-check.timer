@@ -2,7 +2,7 @@
 Description=Check buttertodo for due tasks periodically
 
 [Timer]
-OnCalendar=*:0/30
+OnCalendar=*:*
 Persistent=true
 
 [Install]
