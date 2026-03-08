@@ -156,6 +156,19 @@ The `--quick` popup asks for the task first, then optionally a reminder time. Hi
 | `BUTTERTODO_FILE` | `~/.butter/todos.md` | Todo file location |
 | `BUTTERTODO_THEME` | `~/.config/buttertodo/theme.rasi` | Rofi theme |
 
+### XDG Base Directory
+
+Data defaults to `~/.butter`. If you prefer XDG compliance, use a symlink or set `BUTTER_DIR`:
+
+```bash
+# Symlink option
+mkdir -p ~/.local/state/butter
+ln -s ~/.local/state/butter ~/.butter
+
+# Or set the env var in your shell rc
+export BUTTER_DIR="$HOME/.local/state/butter"
+```
+
 ---
 
 ## License
