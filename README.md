@@ -6,14 +6,14 @@
 
 Minimal rofi todo manager with markdown format.
 
-> **Plain Text Power** - Tasks are stored as standard markdown with checkboxes, making them easy to edit on mobile or sync across devices. Part of the [JustAGuy Linux](https://codeberg.org/justaguylinux) productivity toolkit.
+> **Plain Text Power** - Tasks are stored as standard markdown with checkboxes, making them easy to edit on mobile or sync across devices. Part of the [JustAGuy Linux](https://justaguy.dev/drew) productivity toolkit.
 
 ---
 
 ## 🚀 Installation
 
 ```bash
-git clone https://codeberg.org/justaguylinux/buttertodo.git
+git clone https://justaguy.dev/drew/buttertodo.git
 cd buttertodo && ./install.sh
 ```
 
@@ -182,7 +182,7 @@ GPL-2.0 - See [LICENSE](LICENSE) for details.
 ## Connect
 
 - [YouTube](https://youtube.com/@justaguylinux) — tutorials and guides
-- [Codeberg](https://codeberg.org/justaguylinux) — source code and projects
+- [Codeberg](https://justaguy.dev/drew) — source code and projects
 - [The Butter Lab](https://lab.justaguylinux.com) — Discourse forum
 - [The Churn](https://justaguylinux.chat) — community chat (Fluxer)
 - [Wiki](https://justaguy.wiki) — documentation and guides
