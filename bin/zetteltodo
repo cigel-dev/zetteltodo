@@ -1,11 +1,11 @@
 #!/bin/bash
-# buttertodo - minimal rofi todo manager with markdown format
+# zetteltodo - minimal rofi todo manager with markdown format
 # File is plain markdown with checkboxes for mobile editing
 
-BUTTER_DIR="${BUTTER_DIR:-$HOME/.butter}"
-TODO_FILE="${BUTTERTODO_FILE:-$BUTTER_DIR/todos.md}"
-ROFI_THEME="${BUTTERTODO_THEME:-$HOME/.config/buttertodo/theme.rasi}"
-QUICK_THEME="$HOME/.config/buttertodo/quick.rasi"
+BUTTER_DIR="${BUTTER_DIR:-$HOME/org}"
+TODO_FILE="${ZETTELTODO_FILE:-$BUTTER_DIR/todo.org}"
+ROFI_THEME="${ZETTELTODO_THEME:-$HOME/.config/zetteltodo/theme.rasi}"
+QUICK_THEME="$HOME/.config/zetteltodo/quick.rasi"
 BACKUP_FILE="${TODO_FILE}.bak"
 
 # Ensure files exist
@@ -16,7 +16,7 @@ init() {
 
 # Cleanup on exit
 cleanup() {
-    rm -f /tmp/buttertodo_$$_*
+    rm -f /tmp/zetteltodo_$$_*
 }
 trap cleanup EXIT
 
@@ -32,14 +32,14 @@ parse_datetime() {
     fi
 }
 
-task_name() { printf '%s' "${1%% \*(added:*}"; }
+task_name() { local s="${1%% \*(added:*}"; printf '%s' "${s%% DEADLINE:*}"; }
 
 # ============================================================================
 # Core operations
 # ============================================================================
 
 add() {
-    [[ -z "$1" ]] && { echo "Usage: buttertodo add <task> [--due <datetime>]"; return 1; }
+    [[ -z "$1" ]] && { echo "Usage: zetteltodo add <task> [--due <datetime>]"; return 1; }
 
     local task=""
     local due=""
@@ -76,11 +76,11 @@ add() {
     local ts=$(date '+%Y-%m-%d')
 
     if [[ -n "$due" ]]; then
-        echo "- [ ] $task *(added: $ts, due: $due)*" >> "$TODO_FILE"
+        echo "* TODO $task DEADLINE: <${due%% *}> *(added: $ts, due: $due)*" >> "$TODO_FILE"
         echo "Added: $task (due: $due)"
         notify "Added" "$task (due: $due)"
     else
-        echo "- [ ] $task *(added: $ts)*" >> "$TODO_FILE"
+        echo "* TODO $task *(added: $ts)*" >> "$TODO_FILE"
         echo "Added: $task"
         notify "Added" "$task"
     fi
@@ -97,10 +97,10 @@ list() {
 # Complete by line number - strikethrough and move to bottom
 done_task() {
     local num="$1"
-    [[ -z "$num" ]] && { echo "Usage: buttertodo done <number>"; return 1; }
+    [[ -z "$num" ]] && { echo "Usage: zetteltodo done <number>"; return 1; }
 
     local total
-    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+    total=$(grep -c '^\* TODO' "$TODO_FILE" 2>/dev/null) || total=0
 
     if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
         echo "Invalid task number (1-$total)"
@@ -111,21 +111,21 @@ done_task() {
 
     # Find the nth uncompleted task, remove it, then append as done with strikethrough
     local task=""
-    awk -v n="$num" -v tmpf="/tmp/buttertodo_$$_task" '
-        /^- \[ \]/ {
+    awk -v n="$num" -v tmpf="/tmp/zetteltodo_$$_task" '
+        /^\* TODO/ {
             count++
             if (count == n) {
                 task = $0
-                sub(/^- \[ \] /, "", task)
+                sub(/^\* TODO /, "", task)
                 print task > tmpf
                 next
             }
         }
         { print }
-    ' "$TODO_FILE" > /tmp/buttertodo_$$_done
+    ' "$TODO_FILE" > /tmp/zetteltodo_$$_done
 
-    task=$(cat /tmp/buttertodo_$$_task 2>/dev/null)
-    rm -f /tmp/buttertodo_$$_task
+    task=$(cat /tmp/zetteltodo_$$_task 2>/dev/null)
+    rm -f /tmp/zetteltodo_$$_task
 
     local done_ts=$(date '+%Y-%m-%d')
 
@@ -137,15 +137,15 @@ done_task() {
         added_ts="${BASH_REMATCH[1]}"
         [[ "$task" =~ due:\ ([0-9-]+( [0-9:]+)?) ]] && due_str="${BASH_REMATCH[1]}"
         if [[ -n "$due_str" ]]; then
-            echo "- [x] ~~${task_text}~~ *(added: $added_ts, due: $due_str, done: $done_ts)*" >> /tmp/buttertodo_$$_done
+            echo "* DONE ${task_text} *(added: $added_ts, due: $due_str, done: $done_ts)*" >> /tmp/zetteltodo_$$_done
         else
-            echo "- [x] ~~${task_text}~~ *(added: $added_ts, done: $done_ts)*" >> /tmp/buttertodo_$$_done
+            echo "* DONE ${task_text} *(added: $added_ts, done: $done_ts)*" >> /tmp/zetteltodo_$$_done
         fi
     else
         # No added timestamp (legacy task)
-        echo "- [x] ~~${task}~~ *(done: $done_ts)*" >> /tmp/buttertodo_$$_done
+        echo "* DONE ${task} *(done: $done_ts)*" >> /tmp/zetteltodo_$$_done
     fi
-    mv /tmp/buttertodo_$$_done "$TODO_FILE"
+    mv /tmp/zetteltodo_$$_done "$TODO_FILE"
 
     echo "Completed: $task_text"
     notify "Done" "$task_text"
@@ -154,10 +154,10 @@ done_task() {
 # Delete by line number
 delete() {
     local num="$1"
-    [[ -z "$num" ]] && { echo "Usage: buttertodo delete <number>"; return 1; }
+    [[ -z "$num" ]] && { echo "Usage: zetteltodo delete <number>"; return 1; }
 
     local total
-    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+    total=$(grep -c '^\* TODO' "$TODO_FILE" 2>/dev/null) || total=0
 
     if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
         echo "Invalid task number (1-$total)"
@@ -167,13 +167,13 @@ delete() {
     cp "$TODO_FILE" "$BACKUP_FILE"
 
     awk -v n="$num" '
-        /^- \[ \]/ {
+        /^\* TODO/ {
             count++
             if (count == n) next
         }
         { print }
-    ' "$TODO_FILE" > /tmp/buttertodo_$$_del
-    mv /tmp/buttertodo_$$_del "$TODO_FILE"
+    ' "$TODO_FILE" > /tmp/zetteltodo_$$_del
+    mv /tmp/zetteltodo_$$_del "$TODO_FILE"
 
     echo "Deleted task $num"
     notify "Deleted" "task $num"
@@ -182,7 +182,7 @@ delete() {
 # Clear completed tasks
 clear_done() {
     local count
-    count=$(grep -c '^\- \[x\]' "$TODO_FILE" 2>/dev/null) || count=0
+    count=$(grep -c '^\* DONE' "$TODO_FILE" 2>/dev/null) || count=0
 
     if [[ "$count" -eq 0 ]]; then
         echo "No completed tasks to clear"
@@ -192,8 +192,8 @@ clear_done() {
     cp "$TODO_FILE" "$BACKUP_FILE"
 
     # Remove completed from file
-    grep -v '^\- \[x\]' "$TODO_FILE" > /tmp/buttertodo_$$_clear || true
-    mv /tmp/buttertodo_$$_clear "$TODO_FILE"
+    grep -v '^\* DONE' "$TODO_FILE" > /tmp/zetteltodo_$$_clear || true
+    mv /tmp/zetteltodo_$$_clear "$TODO_FILE"
 
     echo "Cleared $count completed task(s)"
     notify "Cleared" "$count task(s)"
@@ -218,9 +218,9 @@ check() {
     local found=0
 
     while IFS= read -r line; do
-        [[ "$line" =~ ^-\ \[\ \] ]] || continue
+        [[ "$line" =~ ^\*\ TODO ]] || continue
 
-        local task=$(task_name "${line#- \[ \] }")
+        local task=$(task_name "${line#\* TODO }")
 
         # Check due date
         if [[ "$line" =~ due:\ ([0-9-]+)( [0-9:]+)? ]]; then
@@ -280,10 +280,10 @@ due() {
     shift
     local new_due="$*"
 
-    [[ -z "$num" ]] && { echo "Usage: buttertodo due <number> [datetime|clear]"; return 1; }
+    [[ -z "$num" ]] && { echo "Usage: zetteltodo due <number> [datetime|clear]"; return 1; }
 
     local total
-    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+    total=$(grep -c '^\* TODO' "$TODO_FILE" 2>/dev/null) || total=0
 
     if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
         echo "Invalid task number (1-$total)"
@@ -299,7 +299,7 @@ due() {
     fi
 
     awk -v n="$num" -v due="$due_str" '
-        /^- \[ \]/ {
+        /^\* TODO/ {
             count++
             if (count == n) {
                 # Remove existing due: if present (with optional time)
@@ -313,8 +313,8 @@ due() {
             }
         }
         { print }
-    ' "$TODO_FILE" > /tmp/buttertodo_$$_due
-    mv /tmp/buttertodo_$$_due "$TODO_FILE"
+    ' "$TODO_FILE" > /tmp/zetteltodo_$$_due
+    mv /tmp/zetteltodo_$$_due "$TODO_FILE"
 
     if [[ -n "$due_str" ]]; then
         echo "Set due: $due_str"
@@ -329,10 +329,10 @@ remind() {
     shift
     local when="$*"
 
-    [[ -z "$num" || -z "$when" ]] && { echo "Usage: buttertodo remind <number> [datetime|duration|clear]"; return 1; }
+    [[ -z "$num" || -z "$when" ]] && { echo "Usage: zetteltodo remind <number> [datetime|duration|clear]"; return 1; }
 
     local total
-    total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+    total=$(grep -c '^\* TODO' "$TODO_FILE" 2>/dev/null) || total=0
 
     if [[ "$num" -lt 1 || "$num" -gt "$total" ]]; then
         echo "Invalid task number (1-$total)"
@@ -353,7 +353,7 @@ remind() {
 
     # Write to file (persistence — caught by systemd timer if at misses)
     awk -v n="$num" -v remind="$remind_str" '
-        /^- \[ \]/ {
+        /^\* TODO/ {
             count++
             if (count == n) {
                 sub(/, remind: [0-9-]+( [0-9:]+)?/, "")
@@ -365,8 +365,8 @@ remind() {
             }
         }
         { print }
-    ' "$TODO_FILE" > /tmp/buttertodo_$$_remind
-    mv /tmp/buttertodo_$$_remind "$TODO_FILE"
+    ' "$TODO_FILE" > /tmp/zetteltodo_$$_remind
+    mv /tmp/zetteltodo_$$_remind "$TODO_FILE"
 
     # Schedule exact-time notification via at (best-effort precision)
     if [[ -n "$remind_str" ]] && ! command -v at &>/dev/null; then
@@ -377,15 +377,15 @@ remind() {
         local task=""
         local count=0
         while IFS= read -r line; do
-            if [[ "$line" =~ ^-\ \[\ \] ]]; then
+            if [[ "$line" =~ ^\*\ TODO ]]; then
                 ((count++))
                 if [[ $count -eq $num ]]; then
-                    task=$(task_name "${line#- \[ \] }")
+                    task=$(task_name "${line#\* TODO }")
                     break
                 fi
             fi
         done < "$TODO_FILE"
-        echo "notify-send 'buttertodo reminder' '$task' 2>/dev/null" | at $at_time 2>/dev/null
+        echo "notify-send 'zetteltodo reminder' '$task' 2>/dev/null" | at $at_time 2>/dev/null
     fi
 
     if [[ -n "$remind_str" ]]; then
@@ -417,7 +417,7 @@ rofi_quick_add() {
     when=$(echo "" | rofi -dmenu -p "remind? (blank to skip):" -theme "$QUICK_THEME")
     if [[ -n "$when" ]]; then
         local total
-        total=$(grep -c '^\- \[ \]' "$TODO_FILE" 2>/dev/null) || total=0
+        total=$(grep -c '^\* TODO' "$TODO_FILE" 2>/dev/null) || total=0
         [[ "$total" -gt 0 ]] && remind "$total" "$when"
     fi
 }
@@ -437,9 +437,9 @@ rofi_ui() {
         # Read active tasks
         local now=$(date '+%s')
         while IFS= read -r line; do
-            if [[ "$line" =~ ^-\ \[\ \] ]]; then
+            if [[ "$line" =~ ^\*\ TODO ]]; then
                 ((num++))
-                local task="${line#- \[ \] }"
+                local task="${line#\* TODO }"
                 active_tasks+=("$task")
 
                 # Check if overdue or reminder fired
@@ -463,16 +463,16 @@ rofi_ui() {
 
         # Count completed
         local done_count
-        done_count=$(grep -c '^\- \[x\]' "$TODO_FILE" 2>/dev/null) || done_count=0
+        done_count=$(grep -c '^\* DONE' "$TODO_FILE" 2>/dev/null) || done_count=0
 
         # Show completed tasks (strikethrough via Pango)
         if [[ "$done_count" -gt 0 ]]; then
             menu+="---"$'\n'
             while IFS= read -r line; do
-                if [[ "$line" =~ ^-\ \[x\] ]]; then
+                if [[ "$line" =~ ^\*\ DONE ]]; then
                     # Extract task text (remove checkbox and ~~)
-                    local done_task="${line#- \[x\] }"
-                    done_task="${done_task//\~\~/}"
+                    local done_task="${line#\* DONE }"
+                    
                     done_task="${done_task//</&lt;}"
                     done_task="${done_task//>/&gt;}"
                     menu+="<s>$done_task</s>"$'\n'
@@ -488,7 +488,7 @@ rofi_ui() {
 
         # Show menu
         local choice
-        choice=$(printf '%s\n' "$menu" | rofi_menu "🧈 buttertodo" -mesg "Enter: actions | Alt+d: delete | Alt+a: add" \
+        choice=$(printf '%s\n' "$menu" | rofi_menu "🧈 zetteltodo" -mesg "Enter: actions | Alt+d: delete | Alt+a: add" \
             -kb-custom-1 "Alt+d" -kb-custom-2 "Alt+a")
         local code=$?
 
@@ -591,7 +591,7 @@ rofi_ui() {
 notify() {
     # Use notify-send directly - it talks to any D-Bus compliant notification daemon
     # Works with GNOME, KDE, XFCE, Cosmic, dunst, mako, swaync, etc.
-    command -v notify-send &>/dev/null && notify-send "buttertodo" "$1: $2" 2>/dev/null
+    command -v notify-send &>/dev/null && notify-send "ZettelTodo" "$1: $2" 2>/dev/null
 }
 
 # ============================================================================
@@ -600,9 +600,9 @@ notify() {
 
 usage() {
     cat <<EOF
-buttertodo - minimal rofi todo manager
+zetteltodo - minimal rofi todo manager
 
-Usage: buttertodo [command] [args]
+Usage: zetteltodo [command] [args]
 
 Commands:
     (none)          Launch rofi UI
@@ -619,19 +619,19 @@ Commands:
     remind <n> <t>  Set reminder for task n (or 'clear' to remove)
 
 Due dates (with optional time):
-    buttertodo add "task" --due tomorrow
-    buttertodo add "task" --due "friday 5pm"
-    buttertodo add "task @friday"
-    buttertodo add "task @tomorrow 9am"
-    buttertodo due 1 "friday 3pm"
-    buttertodo due 1 clear
+    zetteltodo add "task" --due tomorrow
+    zetteltodo add "task" --due "friday 5pm"
+    zetteltodo add "task @friday"
+    zetteltodo add "task @tomorrow 9am"
+    zetteltodo due 1 "friday 3pm"
+    zetteltodo due 1 clear
 
 Reminders (exact via at, persistent via systemd timer):
-    buttertodo remind 1 "47 minutes"
-    buttertodo remind 1 "2 hours"
-    buttertodo remind 1 "friday 3pm"
-    buttertodo remind 1 "tomorrow 9am"
-    buttertodo remind 1 clear
+    zetteltodo remind 1 "47 minutes"
+    zetteltodo remind 1 "2 hours"
+    zetteltodo remind 1 "friday 3pm"
+    zetteltodo remind 1 "tomorrow 9am"
+    zetteltodo remind 1 clear
 
 Rofi keybinds:
     Enter           Open action menu (done, due, remind, delete)

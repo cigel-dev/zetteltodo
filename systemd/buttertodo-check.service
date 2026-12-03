@@ -1,6 +1,0 @@
-[Unit]
-Description=Check buttertodo for due tasks
-
-[Service]
-Type=oneshot
-ExecStart=%h/.local/bin/buttertodo check-notify

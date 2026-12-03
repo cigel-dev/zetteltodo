@@ -1,0 +1,6 @@
+[Unit]
+Description=Check zetteltodo for due tasks
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/zetteltodo check-notify

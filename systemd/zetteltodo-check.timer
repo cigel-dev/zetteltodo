@@ -1,5 +1,5 @@
 [Unit]
-Description=Check buttertodo for due tasks periodically
+Description=Check zetteltodo for due tasks periodically
 
 [Timer]
 OnCalendar=*:*
