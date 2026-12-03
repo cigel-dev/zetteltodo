@@ -455,7 +455,8 @@ rofi_ui() {
                     [[ -n "$ts" && "$ts" -lt "$now" ]] && overdue="<span color='#ffdd57'>🔔</span> "
                 fi
 
-                local escaped="${task//</&lt;}"
+                local escaped="${task//&/&amp;}"
+                escaped="${escaped//</&lt;}"
                 escaped="${escaped//>/&gt;}"
                 menu+="${overdue}$num. $escaped"$'\n'
             fi
@@ -473,6 +474,7 @@ rofi_ui() {
                     # Extract task text (remove checkbox and ~~)
                     local done_task="${line#\* DONE }"
                     
+                    done_task="${done_task//&/&amp;}"
                     done_task="${done_task//</&lt;}"
                     done_task="${done_task//>/&gt;}"
                     menu+="<s>$done_task</s>"$'\n'
